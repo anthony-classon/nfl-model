@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -12,7 +13,7 @@ from . import sources as src
 from .due import WINDOW, kickoff_utc
 from .features import MARGIN_GROUPS, TOTAL_GROUPS, build_features, is_indoor
 from .model import GameModel
-from .stadiums import COORDS, stadium_key
+from .stadiums import COORDS, ZONE, shift, stadium_key
 
 RAW = src.ROOT / ".cache"
 PRED = src.ROOT / "data" / "predictions"
@@ -69,6 +70,19 @@ def parse_espn(j):
             if str(i.get("status", "")).lower() in ("out", "injured reserve", "doubtful", "suspension"):
                 out.add(str((i.get("athlete") or {}).get("id")))
     return [c for c in crew if c[0]], out
+
+
+def body_clocks(games, game, kickoff):
+    """Time zones crossed and the local time at home when the game kicks off, for each travelling team."""
+    here, out = stadium_key(game.stadium_id, game.stadium), {}
+    own = games[(games.season == game.season) & (games.location != "Neutral")]
+    for team in (game.away_team, game.home_team):
+        if team == game.home_team and game.location != "Neutral":
+            continue
+        base = own[own.home_team == team].stadium_id.mode()
+        if len(base) and base[0] in ZONE and here in ZONE:
+            out[team] = {"hours": shift(base[0], here, kickoff), "clock": f"{kickoff.astimezone(ZoneInfo(ZONE[base[0]])):%-I:%M %p}"}
+    return out
 
 
 def read_overrides():
@@ -211,6 +225,7 @@ def predict(now=None, raw=RAW, days=8, online=True, max_age=0.2):
             "home_qb": gg.home_qb_name if isinstance(gg.home_qb_name, str) else None, "away_qb": gg.away_qb_name if isinstance(gg.away_qb_name, str) else None, "home_qb_value": x.home_qb_value, "away_qb_value": x.away_qb_value,
             "referee": x.referee if isinstance(x.referee, str) else None, "indoor": bool(x.indoor), "temp": x.temp_used, "wind": x.wind, "precip": x.precip,
             "neutral": bool(x.neutral), "stadium": gg.stadium, "status": status[x.game_id],
+            "clocks": body_clocks(games, gg, k),
             "missing": {t: missing.get((x.game_id, t), []) for t in (x.home_team, x.away_team)},
             "why_margin": {n: float(cm.loc[i, c].sum()) for n, c in MARGIN_GROUPS.items()},
             "why_total": {n: float(ct.loc[i, c].sum()) for n, c in TOTAL_GROUPS.items()}, "avg_total": model.t.base,

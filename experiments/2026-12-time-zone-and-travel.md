@@ -13,3 +13,17 @@ The model already has miles travelled and approximate hours east for the away te
 **Test**, once, on 2015-2026, for C, D and both. An upgrade ships only if the drop in squared margin error is above zero at the lower end of a one-sided 90% range, resampling whole weeks. If both pass alone but not together, the better one ships.
 
 These seasons were already used to test the base model, but not these ideas.
+
+## Result: neither ships
+
+Drop in squared margin error against the current model. Positive is better.
+
+| Version | 2006-2014 (choice) | 2015-2026 (test, 3,252 games) | Low end of 90% range | Verdict |
+|---|---|---|---|---|
+| C. Time zone and body clock, all inputs | +0.36 | +0.12 | -0.18 | Fail |
+| D. Travel pattern, short form | +0.27 | -0.24 | -0.45 | Fail |
+| C and D | | -0.14 | -0.55 | Fail |
+
+Forms not chosen: C short +0.02, D full +0.09.
+
+The page shows time zones and body clocks for information. The model keeps its original approximate hours east. Actual arrival days are not published in any source we have, so they remain untested.

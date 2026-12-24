@@ -30,6 +30,17 @@ def names(r, team):
                      for n, g, _ in sorted(r["missing"].get(team, []), key=lambda x: -x[2])[:5])
 
 
+def clocks(r):
+    out = ""
+    for t, c in r["clocks"].items():
+        n = abs(c["hours"])
+        if n:
+            out += f" {t} crosses {n:g} time zone{'s' if n != 1 else ''} {'east' if c['hours'] > 0 else 'west'}; kickoff feels like {c['clock']} at home."
+        else:
+            out += f" {t} stays in its own time zone."
+    return out
+
+
 def explain(group, r, which):
     """One plain sentence on what sits behind a group of inputs."""
     h, a, d = r["home"], r["away"], r["detail"]
@@ -50,10 +61,10 @@ def explain(group, r, which):
         if which == "total":
             return "Division games, short rest, altitude and time of season."
         if r["neutral"]:
-            return "Neutral site, so no home edge."
+            return "Neutral site, so no home edge." + clocks(r)
         rest = d["d_rest"][0]
         extra = f" {h if rest > 0 else a} has {abs(rest):.0f} more day{'s' if abs(rest) != 1 else ''} of rest." if rest else ""
-        return f"{h} is at home; {a} travels about {d['away_miles'][0] * 1000:,.0f} miles.{extra}"
+        return f"{h} is at home; {a} travels about {d['away_miles'][0] * 1000:,.0f} miles.{clocks(r)}{extra}"
     if group == "Weather and stadium":
         turf = f" {a} is playing on a different type of surface than at home." if which == "margin" and d["surface_change"][0] else ""
         if r["indoor"]:

@@ -1,5 +1,6 @@
 """Stadium coordinates (lat, lon), used for travel distance and weather forecasts."""
 from math import asin, cos, radians, sin, sqrt
+from zoneinfo import ZoneInfo
 
 COORDS = {
     "ATL00": (33.758, -84.401), "ATL97": (33.755, -84.401), "BAL00": (39.278, -76.623),
@@ -50,3 +51,24 @@ def hours_east(origin, dest):
         return 0.0
     d = (COORDS[dest][1] - COORDS[origin][1]) / 15
     return (d + 12) % 24 - 12
+
+
+# Real time zones, shown on the page. See experiments/ for why they are not extra model inputs.
+E, C, M, P = "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles"
+ZONE = {**dict.fromkeys("ATL00 ATL97 BAL00 BOS00 BOS99 BUF00 BUF01 CAR00 CIN00 CIN99 CLE00 DET00 DET99 JAX00 MIA00 NYC00 NYC01 PHI00 PHI99 PIT00 PIT99 TAM00 WAS00".split(), E),
+        **dict.fromkeys("BRG00 CHI98 CHI99 DAL00 DAL99 GNB00 HOU00 KAN00 MIN00 MIN01 MIN98 NAS00 NOR00 SAN00 STL00".split(), C),
+        **dict.fromkeys(["DEN00", "DEN99"], M), **dict.fromkeys(["PHO00", "PHO99"], "America/Phoenix"),
+        **dict.fromkeys("LAX01 LAX97 LAX99 OAK00 SDG00 SEA00 SEA98 SEA99 SFO00 SFO01 VEG00".split(), P),
+        "IND00": "America/Indiana/Indianapolis", "IND99": "America/Indiana/Indianapolis",
+        **dict.fromkeys(["FRA00", "GER00", "MUN01"], "Europe/Berlin"), **dict.fromkeys(["LON00", "LON01", "LON02"], "Europe/London"),
+        "MAD01": "Europe/Madrid", "PAR00": "Europe/Paris", "MEL00": "Australia/Melbourne", "MEX00": "America/Mexico_City",
+        "RIO00": "America/Sao_Paulo", "SAO00": "America/Sao_Paulo"}
+
+
+def offset(stad, when):
+    return when.astimezone(ZoneInfo(ZONE[stad])).utcoffset().total_seconds() / 3600
+
+
+def shift(frm, to, when):
+    """Clock hours gained (+, travelling east) or lost, by the shorter way round."""
+    return (offset(to, when) - offset(frm, when) + 12) % 24 - 12

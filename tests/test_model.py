@@ -157,3 +157,13 @@ def test_backtest_page_data(world):
     assert (r[5], r[6]) == (s.away_score, s.home_score) and len(rows) == len(p)
     assert [x["season"] for x in seasons] == [2003, 2004] and sum(x["games"] for x in seasons) == len(p)
     assert sum(x["games"] for x in cal) == (p.margin != 0).sum()
+
+
+def test_time_zone_shift():
+    from nflmodel.stadiums import COORDS, ZONE, shift
+    assert set(ZONE) == set(COORDS)
+    fall, winter = datetime(2026, 9, 20, 17, tzinfo=timezone.utc), datetime(2026, 12, 20, 18, tzinfo=timezone.utc)
+    assert shift("SEA00", "CAR00", fall) == 3 and shift("CAR00", "SEA00", fall) == -3
+    # Arizona does not change its clocks.
+    assert shift("PHO00", "DEN00", fall) == 1 and shift("PHO00", "DEN00", winter) == 0
+    assert shift("JAX00", "LON00", winter) == 5
