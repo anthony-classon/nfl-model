@@ -1,0 +1,66 @@
+name: Predict
+
+on:
+  schedule:
+    # Every 15 minutes across all possible kickoff times (UTC), September to February.
+    # A small check exits early unless a game is about to start.
+    - cron: "7,22,37,52 12-23 * 9-12,1,2 *"
+    - cron: "7,22,37,52 0-2 * 9-12,1,2 *"
+    # One full refresh each morning: grades finished games and previews the next eight days.
+    - cron: "43 13 * 9-12,1,2 *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: predict
+  cancel-in-progress: false
+
+jobs:
+  predict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - id: check
+        name: Is there anything to do?
+        env:
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ] || [ "$CRON" = "43 13 * 9-12,1,2 *" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          elif [ "$(python nflmodel/due.py)" = "final" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.run == 'yes'
+        run: pip install -q -r requirements.txt
+      - if: steps.check.outputs.run == 'yes'
+        name: Predict and build the page
+        run: python -m nflmodel predict
+      - if: steps.check.outputs.run == 'yes'
+        name: Save the prediction log
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/predictions
+          git diff --cached --quiet || git commit -q -m "Log predictions"
+          git pull -q --rebase && git push -q
+      - if: steps.check.outputs.run == 'yes'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - if: steps.check.outputs.run == 'yes'
+        id: deploy
+        uses: actions/deploy-pages@v4

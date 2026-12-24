@@ -1,0 +1,3 @@
+# Hand corrections, used by the next run. Fields: home_qb_id, away_qb_id, referee, roof
+# Example: 2026_17_NO_ATL,referee,Shawn Hochuli
+game_id,field,value
