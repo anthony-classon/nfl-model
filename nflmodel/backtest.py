@@ -113,6 +113,41 @@ def accuracy(df):
     return r
 
 
+def by_season(df, bets):
+    """Accuracy and paper-bet return for each season."""
+    out = []
+    for s, d in df.groupby("season"):
+        a = accuracy(d)
+        b = bets[bets.season == s].groupby("market").profit.mean()
+        out.append({"season": int(s), **{k: a[k] for k in ("games", "win_acc", "mkt_win_acc", "margin_mae", "mkt_margin_mae", "total_mae", "mkt_total_mae")},
+                    "roi": {m: float(b[m]) for m in b.index}})
+    return out
+
+
+def calibration(df):
+    """When the model gave a favorite 60-70%, how often did it win?"""
+    d = df[df.margin != 0]
+    p = np.where(d.p_home >= .5, d.p_home, 1 - d.p_home)
+    won = np.where(d.p_home >= .5, d.margin > 0, d.margin < 0)
+    out = []
+    for lo, hi in ((.5, .6), (.6, .7), (.7, .8), (.8, 1.0)):
+        k = (p >= lo) & (p < hi)
+        out.append({"lo": lo, "hi": hi, "games": int(k.sum()), "said": float(p[k].mean()), "won": float(won[k].mean())})
+    return out
+
+
+def game_rows(df, bets):
+    """Compact per-game records for the page: one list per game, newest first."""
+    picked = {}
+    for b in bets.itertuples():
+        picked.setdefault(b.game_id, []).append([b.market, b.side, round(float(b.profit), 2)])
+    r1 = lambda v: None if pd.isna(v) else round(float(v), 1)
+    d = df.sort_values(["gameday", "game_id"], ascending=False)
+    return [[int(x.season), int(x.week), str(x.gameday)[:10], x.away_team, x.home_team, int(x.total - x.margin) // 2, int(x.total + x.margin) // 2,
+             r1(x.pred_margin), r1(x.spread_line), r1(x.pred_total), r1(x.total_line), round(float(x.p_home), 3), picked.get(x.game_id, [])]
+            for x in d.itertuples()]
+
+
 def added_information(df):
     """Regress (result - line) on (model - line). Zero means the model adds nothing to the market;
     one means the model is right whenever they disagree."""

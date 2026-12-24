@@ -143,3 +143,17 @@ def test_parse_espn_and_forecast():
 def test_parse_weather(text, temp, wind, wet):
     w = sources.parse_weather(text)
     assert (w["wx_temp"], w["wx_wind"], w["wx_precip"]) == (temp, wind, wet)
+
+
+def test_backtest_page_data(world):
+    g, t, c = world
+    f = build_features(g, t, c)
+    p = bt.attach_market(bt.walk_forward(f, 2003, 2004), g)
+    b = bt.candidate_bets(p, bt.walk_forward.models)
+    rows, seasons, cal = bt.game_rows(p, b), bt.by_season(p, b), bt.calibration(p)
+    score = g.set_index("game_id")
+    r = rows[0]
+    s = score.loc[f"{r[0]}_{r[1]:02d}_{r[3]}_{r[4]}"]
+    assert (r[5], r[6]) == (s.away_score, s.home_score) and len(rows) == len(p)
+    assert [x["season"] for x in seasons] == [2003, 2004] and sum(x["games"] for x in seasons) == len(p)
+    assert sum(x["games"] for x in cal) == (p.margin != 0).sum()

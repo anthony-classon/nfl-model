@@ -5,6 +5,8 @@ from datetime import datetime
 from html import escape
 from zoneinfo import ZoneInfo
 
+from . import backtest_page
+
 ET = ZoneInfo("America/New_York")
 
 
@@ -124,8 +126,6 @@ def pct(x, sign=True):
 
 def render(recs, bt, graded, gates, now, min_ev):
     a = bt["accuracy"]
-    rows = "".join(f"<tr><th>{m.title()}</th><td>{b['bets']:,}</td><td>{pct(b['win_rate'], False)}</td><td>{pct(b['roi'])}</td><td>{pct(b['lo'])} to {pct(b['hi'])}</td></tr>"
-                   for m, b in bt["at_min_ev"].items())
     live = "".join(f"<tr><th>{m.title()}</th><td>{g['bets']} of {g['need']}</td><td>{pct(g['roi'])}</td><td>{'✓ Passed' if g['passed'] else 'Not proven'}</td></tr>" for m, g in gates.items())
     acc = ""
     if len(graded):
@@ -143,12 +143,12 @@ table{{width:100%;border-collapse:collapse;margin:10px 0;font-variant-numeric:ta
 .reason,.paper,.warn{{font-size:14px}}.warn{{border-left:3px solid #fbb315;padding-left:10px}}summary{{cursor:pointer;padding:8px 0;font-size:15px;font-weight:600}}.ends{{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}}
 .why{{list-style:none;margin:4px 0;padding:0}}.why li{{padding:8px 0;border-top:1px solid var(--line)}}.why p{{margin:2px 0 0;font-size:13px;color:var(--mut)}}.row{{display:grid;grid-template-columns:1fr 34% 72px;gap:10px;align-items:center;font-size:14px}}.row b{{text-align:right;font-variant-numeric:tabular-nums}}
 .track{{position:relative;height:12px;border-left:0}}.track:before{{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mid)}}.track i{{position:absolute;top:0;bottom:0}}.pos{{background:var(--pos);border-radius:0 4px 4px 0}}.neg{{background:var(--neg);border-radius:4px 0 0 4px}}.scroll{{overflow-x:auto}}.stale{{color:var(--ink);font-weight:600}}
-</style></head><body><main><h1>NFL model</h1><p class=sub>Updated <span id=u data-t="{now.isoformat()}">{now.astimezone(ET):%a %b %-d, %-I:%M %p} ET</span></p>
+{backtest_page.CSS}</style></head><body><main><h1>NFL model</h1><p class=sub><a href="#backtest">Backtest</a> · Updated <span id=u data-t="{now.isoformat()}">{now.astimezone(ET):%a %b %-d, %-I:%M %p} ET</span></p>
 <section class=verdict><b>Paper bets only.</b> Tested on {a['games']:,} past games, the model did not beat the betting market. It picked {pct(a['win_acc'], False)} of winners; betting favorites won {pct(a['mkt_win_acc'], False)}. Its margin was off by {a['margin_mae']:.1f} points on average, against {a['mkt_margin_mae']:.1f} for the closing line.</section>
 <h2>Upcoming games</h2><div class=grid>{cards}</div>
 <h2>Live record</h2><div class=box>{acc or '<p>No live games graded yet.</p>'}<div class=scroll><table><thead><tr><th>Market</th><th>Paper bets</th><th>Return</th><th>Status</th></tr></thead><tbody>{live}</tbody></table></div>
 <p class=key>A market is only called proven after {next(iter(gates.values()))['need']} live paper bets, with a 95% range for its return entirely above zero.</p></div>
-<h2>Backtest, {bt['seasons'][0]} to {bt['seasons'][1]}</h2><div class=box><div class=scroll><table><thead><tr><th>Market</th><th>Bets</th><th>Won</th><th>Return</th><th>95% range</th></tr></thead><tbody>{rows}</tbody></table></div>
-<p class=key>Bets where the model saw at least a {100 * min_ev:.0f}% edge, at listed prices. Every season was predicted using earlier seasons only. All three ranges include zero, which means no proven profit.</p></div>
+{backtest_page.section(bt, min_ev)}
 <p class=sub>Data: nflverse, Open-Meteo, ESPN. The model never uses betting lines as an input. Not betting advice.</p></main>
-<script>const u=document.getElementById('u'),h=(Date.now()-new Date(u.dataset.t))/36e5;if(h>30){{u.textContent+=' ('+Math.floor(h/24)+' day(s) ago; the automatic update may have stopped)';u.className='stale'}}</script></body></html>"""
+<script>const u=document.getElementById('u'),h=(Date.now()-new Date(u.dataset.t))/36e5;if(h>30){{u.textContent+=' ('+Math.floor(h/24)+' day(s) ago; the automatic update may have stopped)';u.className='stale'}}
+{backtest_page.JS}</script></body></html>"""

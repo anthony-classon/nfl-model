@@ -10,6 +10,7 @@ from .features import MARGIN_GROUPS, TOTAL_GROUPS, build_features
 from .model import GameModel
 
 BT = src.ROOT / "data" / "backtest.json"
+BT_GAMES = src.ROOT / "data" / "backtest_games.json"
 
 
 def run_backtest(raw):
@@ -28,7 +29,8 @@ def run_backtest(raw):
     p = bt.walk_forward(f, *bt.TEST)
     models = dict(bt.walk_forward.models)
     p = bt.attach_market(p, games)
-    roi = bt.roi_table(bt.candidate_bets(p, models))
+    cand = bt.candidate_bets(p, models)
+    roi, picks = bt.roi_table(cand), cand[cand.ev >= live.MIN_EV]
     rng, ab = np.random.default_rng(0), {}
     for g in MARGIN_GROUPS:
         fac = functools.partial(GameModel, margin_cols=[c for k, v in MARGIN_GROUPS.items() if k != g for c in v],
@@ -41,7 +43,8 @@ def run_backtest(raw):
     out = {"seasons": [int(p.season.min()), int(p.season.max())], "through": str(p.gameday.max())[:10], "accuracy": bt.accuracy(p),
            "added_information": bt.added_information(p), "roi": roi.to_dict("records"),
            "at_min_ev": roi[roi.min_ev == live.MIN_EV].set_index("market").drop(columns="min_ev").to_dict("index"),
-           "error_added_by_removing": ab}
+           "error_added_by_removing": ab, "by_season": bt.by_season(p, picks), "calibration": bt.calibration(p)}
+    BT_GAMES.write_text(json.dumps(bt.game_rows(p, picks), separators=(",", ":")))
     BT.write_text(json.dumps(out, indent=1, default=float))
     print(json.dumps(out, indent=1, default=float))
 
@@ -66,6 +69,7 @@ def main():
         graded, bets = live.grade(games)
         site = src.ROOT / "site"
         site.mkdir(exist_ok=True)
+        (site / BT_GAMES.name).write_bytes(BT_GAMES.read_bytes())
         (site / "index.html").write_text(page.render(recs, json.loads(BT.read_text()), graded, live.gate(bets), now, live.MIN_EV))
         for r in recs:
             print(f"{r['kind']:8s}{r['away']:>4s} at {r['home']:<4s} {page.by(r['home'], r['away'], r['pred_margin']):>13s}  total {r['pred_total']:.1f}  "
