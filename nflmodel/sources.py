@@ -150,12 +150,14 @@ DECAY = 0.8
 
 
 def lineups(season: int, raw: Path, games: pd.DataFrame, skill: pd.DataFrame,
-            extra_out: dict[str, set] | None = None, names: bool = False):
+            extra_out: dict[str, set] | None = None, names: bool = False,
+            collect: dict | None = None):
     """For each team-game, how much recently used playing time is unavailable.
 
     Each player's usage is a decayed average of snap share over the team's earlier games this
     season, so long-term absences fade out as the team's own results absorb them.
     `extra_out` maps game_id -> gsis ids declared inactive today (live runs only).
+    `collect`, if given, is filled with every missing player: (game_id, team) -> [(id, group, share)].
     """
     extra_out = extra_out or {}
     snap = pd.read_csv(raw / f"snap_{season}.csv", low_memory=False)
@@ -200,6 +202,8 @@ def lineups(season: int, raw: Path, games: pd.DataFrame, skill: pd.DataFrame,
                 for pid, (grp, v) in u.items():
                     if gone(pid):
                         rec["lost_" + grp] += v
+                        if collect is not None:
+                            collect.setdefault((x.game_id, team), []).append((pid, grp, v))
                         if v >= 0.35:
                             missing.setdefault((x.game_id, team), []).append((label.get(pid, pid), grp, round(v, 2)))
                 rec["lost_yds"] = sum(v for pid, v in y.items() if gone(pid))

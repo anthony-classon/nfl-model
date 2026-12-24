@@ -35,6 +35,8 @@ Which inputs help? Each group was removed in turn to see if predictions got wors
 
 One bug (unlisted referees being pooled together) was found and fixed after these seasons were first tested. It changed the results by less than 0.01 points. The one other change after that first test made the margin model symmetric, for clearer reasons.
 
+Two later ideas, valuing missing players by salary and adjusting for offseason roster changes, did not pass a pre-set test and were left out. See `experiments/`.
+
 ## Turn on the automatic runs
 
 1. In the repository: **Settings > Pages > Source > GitHub Actions**.
