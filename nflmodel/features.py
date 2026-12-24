@@ -104,7 +104,10 @@ def typical_weather(games):
     return {1: (36, 9), 2: (50, 8), 9: (72, 8), 10: (60, 9), 11: (49, 9), 12: (41, 9), 8: (78, 7)}
 
 
-def build_features(games: pd.DataFrame, tables: dict, crews: pd.DataFrame, params: Params | None = None) -> pd.DataFrame:
+def build_features(games: pd.DataFrame, tables: dict, crews: pd.DataFrame, params: Params | None = None,
+                   rating_scores: dict | None = None) -> pd.DataFrame:
+    """`rating_scores` (game_id -> home, away) lets experiments teach the scoring ratings other numbers."""
+    rating_scores = rating_scores or {}
     p = params or Params()
     games = games[SAFE_COLS].sort_values(["gameday", "gametime", "game_id"], kind="stable")
     team_stats = {(r.game_id, r.team): r for r in tables["team"].itertuples()}
@@ -234,8 +237,9 @@ def build_features(games: pd.DataFrame, tables: dict, crews: pd.DataFrame, param
                         crew_home.add(n, home_p - pen_home_mean)
                 pen_mean += 0.004 * (all_p - pen_mean)
                 pen_home_mean += 0.004 * (home_p - pen_home_mean)
-            pts.update(h, a, x.home_score, edge)
-            pts.update(a, h, x.away_score, -edge)
+            hs, as_ = rating_scores.get(gid, (x.home_score, x.away_score))
+            pts.update(h, a, hs, edge)
+            pts.update(a, h, as_, -edge)
             for t, o, st in ((h, a, th), (a, h, ta)):
                 if st is None:
                     continue
