@@ -2,27 +2,60 @@ name: Predict
 
 on:
   schedule:
-    # Every 15 minutes across all possible kickoff times (UTC), September to February.
-    # A small check exits early unless a game is about to start.
-    - cron: "7,22,37,52 12-23 * 9-12,1,2 *"
-    - cron: "7,22,37,52 0-2 * 9-12,1,2 *"
-    # One full refresh each morning: grades finished games and previews the next eight days.
+    # GitHub starts only a few of these, often hours late, so ask around the clock.
+    # A run that starts early waits for the next kickoff window. One that is far from any game exits.
+    - cron: "7,22,37,52 * * 9-12,1,2 *"
+    # One full refresh a day: grades finished games and previews the next eight days.
     - cron: "43 13 * 9-12,1,2 *"
   workflow_dispatch:
+    inputs:
+      wait:
+        description: Wait for the next kickoff window instead of running now
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   pages: write
   id-token: write
 
-concurrency:
-  group: predict
-  cancel-in-progress: false
-
 jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    # One run waits at a time and one more queues behind it for the next window. GitHub cancels
+    # any older queued run, so "cancelled" entries are normal. Immediate runs never queue here.
+    concurrency:
+      group: ${{ (inputs.wait || github.event.schedule == '7,22,37,52 * * 9-12,1,2 *') && 'wait' || github.run_id }}
+      cancel-in-progress: false
+    outputs:
+      mode: ${{ steps.check.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - id: check
+        name: Wait for the next kickoff window
+        env:
+          HOLD: ${{ inputs.wait || github.event.schedule == '7,22,37,52 * * 9-12,1,2 *' }}
+        run: |
+          if [ "$HOLD" = "true" ]; then
+            echo "mode=$(python nflmodel/due.py --wait)" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=refresh" >> "$GITHUB_OUTPUT"
+          fi
+
   predict:
+    needs: wait
+    if: needs.wait.outputs.mode == 'final' || needs.wait.outputs.mode == 'refresh'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: predict
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -34,14 +67,11 @@ jobs:
         with:
           python-version: "3.13"
       - id: check
-        name: Is there anything to do?
+        name: Is it still needed?
         env:
-          EVENT: ${{ github.event_name }}
-          CRON: ${{ github.event.schedule }}
+          MODE: ${{ needs.wait.outputs.mode }}
         run: |
-          if [ "$EVENT" = "workflow_dispatch" ] || [ "$CRON" = "43 13 * 9-12,1,2 *" ]; then
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-          elif [ "$(python nflmodel/due.py)" = "final" ]; then
+          if [ "$MODE" = "refresh" ] || [ "$(python nflmodel/due.py)" = "final" ]; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.check.outputs.run == 'yes'

@@ -167,3 +167,19 @@ def test_time_zone_shift():
     # Arizona does not change its clocks.
     assert shift("PHO00", "DEN00", fall) == 1 and shift("PHO00", "DEN00", winter) == 0
     assert shift("JAX00", "LON00", winter) == 5
+
+
+def test_early_runs_wait_for_the_window():
+    from nflmodel.due import seconds_to_wait
+    game = lambda i, t: dict(game_id=i, gameday="2026-12-27", gametime=t, result="")
+    rows = [game("a", "13:00"), game("b", "16:05"), game("c", "16:25"), game("d", "20:20")]
+    at = lambda h, m, done=(): seconds_to_wait(rows, datetime(2026, 12, 27, h, m, tzinfo=timezone.utc), set(done))
+    assert at(13, 45) == 3 * 3600          # 8:45 ET waits for 11:45 ET
+    assert at(8, 0) is None                # too far off
+    assert at(17, 30) == 0                 # already inside the window
+    assert at(18, 0, "a") == 130 * 60      # 4:05 and 4:25 share a run at 3:10 ET
+    assert at(20, 50, "a") == 0
+    assert at(21, 0, "abc") == 185 * 60    # then the night game at 7:05 ET
+    assert at(21, 0, "abcd") is None
+    # Whenever it says go, every game in the group is inside the logging window.
+    assert due_games(rows, datetime(2026, 12, 27, 20, 10, tzinfo=timezone.utc), {"a"}) == ["b", "c"]

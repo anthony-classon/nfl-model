@@ -42,7 +42,9 @@ Two later ideas, valuing missing players by salary and adjusting for offseason r
 1. In the repository: **Settings > Pages > Source > GitHub Actions**.
 2. **Actions > Predict > Run workflow** to run it once.
 
-It then runs about 75 minutes before each kickoff and once each morning, from September to February. GitHub can start scheduled jobs late, and it emails you if one fails. GitHub also turns off schedules after 60 days without activity in a public repository, so re-enable the workflow each September.
+It then predicts about 75 minutes before each kickoff and refreshes once a day, from September to February. GitHub skips many scheduled jobs and starts others hours late, so a run that starts up to five and a half hours before a kickoff window waits for it. One more run can queue behind it for the next window, which is why some runs show as cancelled. A game can still be missed if no run starts in time. Missed games are left out of the live record and never filled in.
+
+GitHub emails you if a run fails. GitHub also turns off schedules after 60 days without activity in a public repository, so re-enable the workflow each September.
 
 ## Run it yourself
 
