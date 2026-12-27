@@ -183,3 +183,29 @@ def test_early_runs_wait_for_the_window():
     assert at(21, 0, "abcd") is None
     # Whenever it says go, every game in the group is inside the logging window.
     assert due_games(rows, datetime(2026, 12, 27, 20, 10, tzinfo=timezone.utc), {"a"}) == ["b", "c"]
+
+
+def test_queued_run_lets_the_first_one_save(monkeypatch):
+    """The second run starts while the first is still saving 1:00, and must go on to wait for 4:25."""
+    from nflmodel import due
+    clock = [datetime(2026, 12, 27, 16, 45, tzinfo=timezone.utc)]
+
+    class Now(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+    rows = [dict(game_id=i, gameday="2026-12-27", gametime=t, result="") for i, t in (("a", "13:00"), ("c", "16:25"))]
+    first_run_saves = [True]
+    monkeypatch.setattr(due, "datetime", Now)
+    monkeypatch.setattr(due, "fetch_rows", lambda: rows)
+    monkeypatch.setattr(due.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(due.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + timedelta(seconds=s)))
+    start = clock[0]
+    monkeypatch.setattr(due, "finals_logged", lambda: {"a"} if first_run_saves[0] and clock[0] - start >= timedelta(minutes=1) else set())
+    assert due.wait_for_window() and clock[0].hour == 20 and clock[0].minute >= 10
+    # If the first run failed, the second one predicts 1:00 itself after the short pause.
+    first_run_saves[0], clock[0] = False, start
+    assert due.wait_for_window() and clock[0] - start == timedelta(minutes=4)
+    # With kickoff near, it does not pause at all.
+    clock[0] = datetime(2026, 12, 27, 17, 45, tzinfo=timezone.utc)
+    assert due.wait_for_window() and clock[0].minute == 45

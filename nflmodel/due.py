@@ -17,6 +17,7 @@ GAMES_URL = "https://raw.githubusercontent.com/nflverse/nfldata/master/data/game
 LOG = Path(__file__).resolve().parents[1] / "data" / "predictions" / "log.csv"
 WINDOW = (5, 80)  # minutes before kickoff; inactive lists are due 90 minutes before
 AIM = 75           # when a waiting run predicts
+GRACE = 240        # seconds
 MAX_WAIT = 330     # minutes; GitHub stops any job after six hours
 
 
@@ -58,6 +59,12 @@ def seconds_to_wait(rows, now, done):
     return None if left > MAX_WAIT * 60 else max(0, left)
 
 
+def closing_soon(rows, now, done):
+    """Is a game so close that there is no time to spare?"""
+    kicks = [kickoff_utc(r["gameday"], r["gametime"]) for r in rows if r["game_id"] in due_games(rows, now, done)]
+    return bool(kicks) and min(kicks) - now < timedelta(minutes=20)
+
+
 def fetch_rows():
     with urllib.request.urlopen(GAMES_URL, timeout=60) as r:
         return list(csv.DictReader(io.StringIO(r.read().decode())))
@@ -65,13 +72,18 @@ def fetch_rows():
 
 def wait_for_window():
     """Sleep until it is time to predict, rechecking the schedule and the saved log along the way."""
+    waited = False
     stop, rows = time.monotonic() + (MAX_WAIT + 5) * 60, fetch_rows()
     while time.monotonic() < stop:
         left = seconds_to_wait(rows, datetime.now(timezone.utc), finals_logged())
         print("waiting (minutes):", None if left is None else round(left / 60), file=sys.stderr, flush=True)
-        if not left:
-            return left is not None
-        time.sleep(min(left + 1, 600))
+        if left is None:
+            return False
+        if left == 0 and (waited or closing_soon(rows, datetime.now(timezone.utc), finals_logged())):
+            return True
+        # A window already open at the start may be another run's work in progress. Give it time to save.
+        time.sleep(min(left + 1, 600) if left else GRACE)
+        waited = True
         subprocess.run(["git", "pull", "-q", "--ff-only"], check=False)
         try:
             rows = fetch_rows()
